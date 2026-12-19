@@ -1,0 +1,217 @@
+\documentclass[aspectratio=169]{beamer}
+\beamertemplatenavigationsymbolsempty
+\usecolortheme{beaver}
+\setbeamertemplate{blocks}[rounded=true, shadow=true]
+\setbeamertemplate{footline}[page number]
+
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage[english,russian]{babel}
+\usepackage{xcolor}
+
+
+
+\usepackage[utf8]{inputenc}
+\usepackage{amssymb,amsfonts,amsmath,mathtext}
+%\usepackage{subfig}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usetikzlibrary{quotes}
+\usepackage{tikzscale}
+\usepackage{scalefnt}
+\usepackage{xcolor}
+\usepackage[all]{xy} % xy package for diagrams
+\usepackage{array}
+\usepackage{multicol}% many columns in slide
+\usepackage{hyperref}% urls
+\usepackage{hhline}%tables
+\usepackage{booktabs}
+% \usepackage{biblatex}
+
+
+
+% Подмножество обозначений из M1 (NotationStyle.sty).
+\newcommand{\fD}{\mathfrak{D}}
+\newcommand{\sE}{\mathsf{E}}
+\newcommand{\x}{\mathbf{x}}
+\newcommand{\bw}{\mathbf{w}}
+\newcommand{\bu}{\mathbf{u}}
+\newcommand{\bh}{\mathbf{h}}
+
+\definecolor{dark_green}{rgb}{0, 0.788, 0}
+\definecolor{dark_red}{rgb}{0.9, 0, 0}
+
+
+% Your figures are here:
+\graphicspath{ {fig/} {../fig/} }
+
+\definecolor{ao(english)}{rgb}{0.0, 0.5, 0.0}
+\definecolor{bleudefrance}{rgb}{0.19, 0.55, 0.91}
+
+%----------------------------------------------------------------------------------------------------------
+
+\title[\hbox to 56mm{Перенос свойств симметрии}]{Перенос свойств симметрии между моделями глубокого обучения на основе скрытых представлений}
+
+\author{М.\,О.~Иванов\inst{} \\
+\tt{\footnotesize ivanov.mo@phystech.edu }}
+\institute{\inst{} Москва, Московский физико-технический институт \\
+\textbf{Научный руководитель}: к.ф.-м.н. Бахтеев Олег Юрьевич} \date{2026}
+%----------------------------------------------------------------------------------------------------------
+\begin{document}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}
+\thispagestyle{empty}
+\maketitle
+\end{frame}
+%-----------------------------------------------------------------------------------------------------
+\begin{frame}{Цель исследования}
+
+\begin{block}{Цель}
+  Разработать метод переноса инвариантности при смене задачи к преобразованиям входа от учителя к ученику.
+\end{block}
+
+~\\
+\begin{block}{Проблема}
+  При смене искомого шаблона меняются метки объектов, при этом сохраняется необходимость модели обнаруживать шаблон.
+\end{block}
+~\\
+\begin{block}{Метод решения}
+  Обучить модель-ученика воспроизводить скрытые представления учителя и использовать полученные параметры при обучении на новой задаче.
+\end{block}
+
+\end{frame}
+
+\begin{frame}{Схема предлагаемого решения}
+    \begin{figure}
+        \centering
+        \begin{tikzpicture}[
+            box/.style={draw=black!55, rounded corners=3pt, align=center,
+                        fill=black!5, minimum height=10mm, text width=30mm},
+            feature/.style={box, draw=red!55!black, fill=red!5},
+            flow/.style={-{Stealth}, thick}, font=\small]
+            \node[box] (source) at (0,0) {Исходные\\объекты $\x$};
+            \node[box] (teacher) at (4,0.95) {Учитель,\\параметры фиксированы};
+            \node[box] (student) at (4,-0.95) {Ученик,\\энкодер $\bh$};
+            \node[feature] (match) at (8,0) {Согласование\\признаков по MSE};
+            \node[box] (target) at (0,-3.15) {Новый шаблон\\данные $(\x,y)$};
+            \node[feature] (encoder) at (4,-3.15) {Энкодер\\с параметрами $\bu_0$};
+            \node[box] (head) at (8,-3.15) {Новый линейный\\классификатор};
+            \node[box,text width=16mm] (loss) at (11.4,-3.15) {Функция ошибки};
+            \draw[flow] (source.east) -- ++(.35,0) |- (teacher.west);
+            \draw[flow] (source.east) -- ++(.35,0) |- (student.west);
+            \draw[flow] (teacher.east) -| node[pos=.27,above] {$\bh_T(\x)$} (match.north);
+            \draw[flow] (student.east) -| node[pos=.27,below] {$\bh(\bu,\x)$} (match.south);
+            \draw[flow,red!55!black] (student) -- node[right] {перенос параметров} (encoder);
+            \draw[flow] (target) -- (encoder);
+            \draw[flow] (encoder) -- (head);
+            \draw[flow] (head) -- (loss);
+        \end{tikzpicture}
+
+        \medskip
+        На новой задаче модель-ученик дообучает слои энкодера и классификатора.
+    \end{figure}
+\end{frame}
+
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}{Постановка задачи}
+\begin{itemize}
+    \item Пусть имеется группа преобразований $G$ и для каждого $t \in G$ сохраняется метка объекта $\x$
+    в обеих задачах. Учитель $f_T$ и ученик $f(\bw,\cdot)$ предсказывают
+    вероятность наличия шаблона.
+
+    \item Определим чувствительность ученика к $t$~--- среднее изменение вероятности на выборке $\fD$:
+    \[
+        d(\bw,t)=\sE_{\x \in \fD}\bigl|f(\bw,t\x)-f(\bw,\x)\bigr|.
+    \]
+    Аналогично определим $d_T(t)$ для учителя. Для инвариантной модели примем $\forall t\in G:\ d(\bw,t)=0$.
+
+    \item Задача сводится к минимизации ошибки классификации $S$ и расхождения чувствительностей ученика и учителя:
+    \[
+        S(\bw\mid\fD,f)+\lambda\,\sE_t\bigl(d(\bw,t)-d_T(t)\bigr)^2\ \longrightarrow\ \min_{\bw},\qquad \lambda>0.
+    \]
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Предлагаемый метод}
+    \begin{itemize}
+        \item На исходной выборке $\fD_0$ обучаем
+        энкодер ученика воспроизводить скрытые представления
+        учителя $\bh_T(\x)$:
+        \[
+            \bu_0 = \arg\min_{\bu} \sum_{(\x,y)\in\fD_0}
+            \bigl\|\bh(\bu,\x)-\bh_T(\x)\bigr\|^2.
+        \]
+
+        \item Для энкодера с параметрами $\bu_0$ определяем новый классификатор. Обучаем все параметры $\bw$ ученика,
+        ограничивая изменение только параметров кодировщика $\bu$:
+        \[
+            S(\bw\mid\fD,f)+\frac{1}{k}\|\bu-\bu_0\|^2
+            \ \longrightarrow\ \min_{\bw},
+        \]
+        где $S$ --- бинарная кросс-энтропия, $k$ --- число параметров энкодера.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Постановка эксперимента}
+  \begin{itemize}
+    \item Цель~--- проверить, как перенос признаков влияет на точность поиска шаблона в последовательности и на устойчивость к сдвигу.
+    \vspace{10pt}
+    \item Для сравнения используются три варианта обучения одинаковой архитектуры ученика:
+        \begin{small}
+        \begin{itemize}
+        \item \textbf{Без переноса} Случайная инициализация ученика,
+        \item \textbf{CNN} Перенос признаков обученной сети,
+        \item \textbf{Необученная CNN} Перенос случайных исходных параметров CNN.
+        \end{itemize}
+        \end{small}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Результаты эксперимента}
+  Изменение вероятности при сдвиге $\x\to\x'$ примем $|\Delta f|=|f(\bw,\x')-f(\bw,\x)|$.
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.54\linewidth}
+        \includegraphics[width=\linewidth]{hidden_prior.png}
+    \end{column}
+    \begin{column}{0.45\linewidth}
+      \begin{table}
+        \scriptsize
+        \setlength{\tabcolsep}{3pt}
+        \begin{tabular}{l|cc}
+        \toprule
+        \textbf{Учитель} & \textbf{Точность, \%} & $\overline{|\Delta f|}$ \\ \midrule
+        \input{fig/metrics.tex}
+        \end{tabular}
+      \end{table}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Заключение}
+    \begin{itemize}
+      \item Рассмотрена задача переноса свойств симметрии.
+      \vspace{5pt}
+      \item Предложен метод переноса свойств симметрии.
+      \vspace{5pt}
+      \item Проведены базовые эксперименты для сравнения качества методов.
+      \vspace{5pt}
+      \item Планируется доработка метода и его теоретическое обоснование.
+    \end{itemize}
+    
+    \vspace{15pt}
+    
+    \begin{block}{Другие научные работы}
+    \begin{itemize}
+        \item Были проделаны дополнительные эксперименты и подготовлена для подачи статья Few-shot Structural Neural Network Pruning Using Computational Graph Information.
+        \item Велась работа над статьёй LoTraM: Low-Rank Transported Momentum with a Full Gradient Residual.
+    \end{itemize}
+    \end{block}
+\end{frame}
+
+%----------------------------------------------------------------------------------------------------------
+\end{document}
